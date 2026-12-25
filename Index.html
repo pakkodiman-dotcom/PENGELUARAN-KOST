@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kost Tracker Cloud - Tembalang</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- SheetJS (xlsx) CDN untuk Export Excel -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+        .table-scroll::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .table-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 999px;
+        }
+        .table-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+        .table-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification (pengganti alert) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transition-all duration-300 translate-y-2 opacity-0">
+        <div class="flex items-center gap-2.5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl text-sm font-medium border border-slate-700/80">
+            <span id="toast-icon">✅</span>
+            <span id="toast-msg">Berhasil</span>
+        </div>
+    </div>
+
+    <!-- Modal Konfirmasi (pengganti confirm) -->
+    <div id="modal-confirm" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900 mb-2">Konfirmasi</h3>
+            <p id="confirm-msg" class="text-sm text-slate-600 mb-6 leading-relaxed">Apakah Anda yakin?</p>
+            <div class="flex justify-end gap-2.5">
+                <button id="btn-confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Batal</button>
+                <button id="btn-confirm-ok" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Pengaturan Cloud (Apps Script Web App URL) -->
+    <div id="modal-cloud" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-100">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 text-base">⚙️</span>
+                    <h3 class="text-lg font-bold text-slate-900">Pengaturan Cloud Google Sheets</h3>
+                </div>
+                <button id="btn-close-cloud" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                Tempel <strong>URL Web App Google Apps Script</strong> (berakhiran <code>/exec</code>) milik Anda di bawah ini. URL hanya disimpan di perangkat ini (<code>localStorage</code>) untuk menyinkronkan setiap Tambah, Edit, dan Hapus transaksi secara otomatis ke Google Sheets.
+            </p>
+            <div class="space-y-3">
+                <div>
+                    <label for="input-script-url" class="block text-xs font-semibold text-slate-700 mb-1">Google Apps Script Web App URL</label>
+                    <input id="input-script-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <button id="btn-clear-cloud-url" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition">Putuskan / Hapus URL</button>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-cancel-cloud" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Batal</button>
+                        <button id="btn-save-cloud-url" type="button" class="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition">Simpan URL</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Tambah / Edit Transaksi -->
+    <div id="modal-form" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-100 my-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="modal-form-title" class="text-lg font-bold text-slate-900">Tambah Transaksi Baru</h3>
+                <button id="btn-close-form" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form id="form-tx" class="space-y-3.5">
+                <input type="hidden" id="tx-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="tx-tanggal" class="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
+                        <input id="tx-tanggal" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="tx-vendor" class="block text-xs font-semibold text-slate-700 mb-1">Vendor / Toko</label>
+                        <input id="tx-vendor" type="text" placeholder="mis. TUKANG / SAPTO" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label for="tx-keterangan" class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Transaksi</label>
+                    <input id="tx-keterangan" type="text" placeholder="mis. Besi D13 perwira 50btg / Casbon Minggu 7" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                </div>
+                <div>
+                    <label for="tx-kategori" class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+                    <select id="tx-kategori" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></select>
+                </div>
+
+                <!-- Baris Jumlah Barang (Qty), Satuan, Harga Satuan -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <div>
+                        <label for="tx-qty" class="block text-xs font-semibold text-slate-700 mb-1">Qty (Jumlah)</label>
+                        <input id="tx-qty" type="number" min="0" step="any" placeholder="1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="tx-satuan" class="block text-xs font-semibold text-slate-700 mb-1">Satuan</label>
+                        <input id="tx-satuan" list="satuan-options" type="text" placeholder="btg / zak / ls" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                        <datalist id="satuan-options">
+                            <option value="btg"></option>
+                            <option value="zak"></option>
+                            <option value="m³"></option>
+                            <option value="kg"></option>
+                            <option value="lbr"></option>
+                            <option value="roll"></option>
+                            <option value="pcs"></option>
+                            <option value="box"></option>
+                            <option value="klg"></option>
+                            <option value="DO"></option>
+                            <option value="ikat"></option>
+                            <option value="m"></option>
+                            <option value="ls"></option>
+                        </datalist>
+                    </div>
+                    <div>
+                        <label for="tx-harga-satuan" class="block text-xs font-semibold text-slate-700 mb-1">Harga Satuan (Rp)</label>
+                        <input id="tx-harga-satuan" type="number" min="0" step="1" placeholder="0" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                    <p class="sm:col-span-3 text-[11px] text-slate-500 leading-snug">
+                        Otomatis: ubah <strong>Qty</strong> atau <strong>Nominal</strong> untuk hitung Harga Satuan, atau ubah <strong>Harga Satuan</strong> untuk hitung Nominal total.
+                    </p>
+                </div>
+
+                <div>
+                    <label for="tx-nominal" class="block text-xs font-semibold text-slate-700 mb-1">Nominal Total (Rp)</label>
+                    <input id="tx-nominal" type="number" min="0" step="1" placeholder="0" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none">
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-2">
+                    <button type="button" id="btn-cancel-form" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Batal</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition">Simpan Transaksi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-3">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <!-- Brand & Status Badge -->
+                <div class="flex items-center gap-3 flex-wrap">
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 font-extrabold text-sm">KT</span>
+                        <div>
+                            <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">Kost Tracker Cloud - Tembalang</h1>
+                            <p class="text-xs text-slate-400">Proyek Kost 2 Lantai · Lengkap Qty, Satuan &amp; Harga Satuan</p>
+                        </div>
+                    </div>
+                    <span id="cloud-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-700/80 text-slate-200 border border-slate-600">
+                        <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                        <span id="cloud-status-text">Mode Lokal / Offline</span>
+                    </span>
+                </div>
+
+                <!-- Header Action Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-open-cloud" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-white transition">
+                        <span>⚙️ Pengaturan Cloud</span>
+                    </button>
+                    <button id="btn-pull-cloud" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-xs font-semibold text-sky-200 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Tarik Data Cloud</span>
+                    </button>
+                    <button id="btn-sync-all" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-xs font-semibold text-amber-200 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        <span>Sync Semua ke Cloud</span>
+                    </button>
+                    <button id="btn-export-excel" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-sm transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>Export Excel (.xlsx)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- KPI Summary Cards -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Pengeluaran -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Pengeluaran</p>
+                <p id="kpi-total" class="text-2xl font-extrabold text-slate-900 mt-2">Rp0</p>
+                <p class="text-xs text-slate-400 mt-1">Akumulasi seluruh pengeluaran</p>
+            </div>
+
+            <!-- Total Upah Tukang -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Upah Tukang</p>
+                <p id="kpi-tukang" class="text-2xl font-extrabold text-amber-600 mt-2">Rp0</p>
+                <p id="kpi-tukang-sub" class="text-xs text-slate-400 mt-1">0% dari plafon Rp145.000.000</p>
+            </div>
+
+            <!-- Sisa Borongan Tukang -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Sisa Borongan Tukang</p>
+                    <span id="kpi-borongan-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">0%</span>
+                </div>
+                <p id="kpi-sisa" class="text-2xl font-extrabold text-emerald-700 mt-2">Rp0</p>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-2">
+                    <div id="kpi-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Jumlah Transaksi -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Jumlah Transaksi</p>
+                <p id="kpi-count" class="text-2xl font-extrabold text-slate-900 mt-2">0 baris</p>
+                <p class="text-xs text-slate-400 mt-1">Semua baris tampil utuh tanpa diringkas</p>
+            </div>
+        </section>
+
+        <!-- Tab Navigation -->
+        <nav class="flex flex-wrap gap-2 bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200/80 w-fit">
+            <button data-tab="riwayat" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-white shadow-sm transition">
+                Riwayat Transaksi (<span id="tab-count-badge">79</span>)
+            </button>
+            <button data-tab="grafik" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">
+                Ringkasan &amp; Grafik
+            </button>
+            <button data-tab="stok" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">
+                Pantau Stok &amp; Material
+            </button>
+        </nav>
+
+        <!-- TAB 1: RIWAYAT TRANSAKSI -->
+        <section id="panel-riwayat" class="tab-panel bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <!-- Toolbar -->
+            <div class="p-4 sm:p-5 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2 flex-1">
+                    <input id="filter-search" type="text" placeholder="Cari keterangan / vendor / kategori / satuan..." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none w-full sm:w-72">
+                    <select id="filter-kategori" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                        <option value="">Semua Kategori</option>
+                    </select>
+                    <select id="filter-vendor" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                        <option value="">Semua Vendor</option>
+                    </select>
+                </div>
+                <div class="flex items-center justify-between lg:justify-end gap-3">
+                    <span id="filter-info" class="text-xs text-slate-500 font-medium">Menampilkan 79 baris</span>
+                    <button id="btn-open-add" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+                        <span>+ Tambah Transaksi</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto table-scroll max-h-[650px]">
+                <table class="w-full text-left border-collapse min-w-[1040px]">
+                    <thead class="bg-slate-50 text-slate-600 text-[11px] uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-slate-200">
+                        <tr>
+                            <th class="px-3 py-3 w-12 text-center">No</th>
+                            <th class="px-3 py-3 w-28">Tanggal</th>
+                            <th class="px-3 py-3">Keterangan</th>
+                            <th class="px-3 py-3">Vendor</th>
+                            <th class="px-3 py-3">Kategori</th>
+                            <th class="px-3 py-3 text-right w-20">Qty</th>
+                            <th class="px-3 py-3 text-center w-20">Satuan</th>
+                            <th class="px-3 py-3 text-right w-32">Harga Satuan</th>
+                            <th class="px-3 py-3 text-right w-32">Nominal</th>
+                            <th class="px-3 py-3 text-center w-24">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-tx" class="divide-y divide-slate-100 text-sm"></tbody>
+                    <tfoot class="bg-slate-50 font-bold text-slate-900 border-t-2 border-slate-200 sticky bottom-0">
+                        <tr>
+                            <td colspan="8" class="px-4 py-3 text-right text-xs uppercase tracking-wider text-slate-600">Total Hasil Filter:</td>
+                            <td id="tfoot-sum" class="px-3 py-3 text-right text-sm text-slate-900 whitespace-nowrap">Rp0</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB 2: RINGKASAN & GRAFIK -->
+        <section id="panel-grafik" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Horizontal Bar Chart -->
+            <div class="lg:col-span-7 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80 flex flex-col">
+                <h2 class="text-base font-bold text-slate-900">Grafik Pengeluaran per Kategori</h2>
+                <p class="text-xs text-slate-500 mb-4">Urutan kategori dari nominal terbesar ke terkecil</p>
+                <div class="relative flex-1 min-h-[380px] w-full">
+                    <canvas id="chart-kategori"></canvas>
+                </div>
+            </div>
+
+            <!-- Breakdown Table by Kategori -->
+            <div class="lg:col-span-5 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80 flex flex-col">
+                <h2 class="text-base font-bold text-slate-900">Rincian per Kategori</h2>
+                <p class="text-xs text-slate-500 mb-4">Jumlah item, total rupiah, dan porsi persentase</p>
+                <div class="overflow-y-auto table-scroll max-h-[380px] border border-slate-100 rounded-xl">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 sticky top-0 border-b border-slate-200">
+                            <tr>
+                                <th class="px-3.5 py-2.5">Kategori</th>
+                                <th class="px-2 py-2.5 text-center">Item</th>
+                                <th class="px-3 py-2.5 text-right">Total (Rp)</th>
+                                <th class="px-3 py-2.5 text-right">Porsi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-kategori" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: PANTAU STOK & MATERIAL -->
+        <section id="panel-stok" class="tab-panel hidden space-y-6">
+            <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+                <div class="mb-5">
+                    <h2 class="text-base font-bold text-slate-900">Pantau Stok &amp; Material Utama</h2>
+                    <p class="text-xs text-slate-500">Dihitung otomatis dari kolom <strong>Qty</strong>, <strong>Satuan</strong>, dan keterangan seluruh transaksi (bertambah otomatis saat input pembelian baru).</p>
+                </div>
+                <div id="grid-stok" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="py-6 text-center text-xs text-slate-400">
+        Kost Tracker Cloud - Tembalang · Penyimpanan Lokal (<code>kost_tracker_cloud_v5</code>) + Sinkronisasi Google Sheets
+    </footer>
+
+    <script>
+        // ============================================================
+        // KONSTANTA & DATA AWAL (79 BARIS LENGKAP + QTY, SATUAN, HARGA SATUAN)
+        // Total = Rp110.944.804 | Upah Tukang = Rp22.580.000
+        // ============================================================
+        const DATA_KEY = 'kost_tracker_cloud_v5';
+        const URL_KEY = 'kost_tracker_script_url';
+        const BORONGAN_PLAFON = 145000000;
+
+        const KATEGORI_LIST = [
+            'Besi & Bendrat',
+            'Upah Tukang & Casbon',
+            'Semen, Pasir, Split & Batu',
+            'Pemipaan & Sanitasi',
+            'Hebel / Bata Ringan',
+            'Kayu, Bambu, Triplek & Paku',
+            'Air Artetis',
+            'Operasional Tukang & Pengawas',
+            'Bensin, Tol & Hotel',
+            'Alat & Lain-lain'
+        ];
+
+        const INITIAL_DATA = [
+            {"id": 1, "tanggal": "2026-10-24", "keterangan": "BENSIN", "vendor": "BENSIN", "kategori": "Bensin, Tol & Hotel", "nominal": 150000, "qty": 1, "satuan": "ls", "harga_satuan": 150000},
+            {"id": 2, "tanggal": "2026-10-24", "keterangan": "HOTEL", "vendor": "Hotel", "kategori": "Bensin, Tol & Hotel", "nominal": 330000, "qty": 1, "satuan": "ls", "harga_satuan": 330000},
+            {"id": 3, "tanggal": "2026-11-11", "keterangan": "Air Artetis", "vendor": "Pak Marno", "kategori": "Air Artetis", "nominal": 2500000, "qty": 1, "satuan": "ls", "harga_satuan": 2500000},
+            {"id": 4, "tanggal": "2026-11-14", "keterangan": "Paku 5 10kg", "vendor": "UD LUTHFI", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 155000, "qty": 10, "satuan": "kg", "harga_satuan": 15500},
+            {"id": 5, "tanggal": "2026-11-14", "keterangan": "Paku 7 10kg", "vendor": "UD LUTHFI", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 155000, "qty": 10, "satuan": "kg", "harga_satuan": 15500},
+            {"id": 6, "tanggal": "2026-11-14", "keterangan": "Makanan", "vendor": "TUKANG DLL", "kategori": "Operasional Tukang & Pengawas", "nominal": 300000, "qty": 1, "satuan": "ls", "harga_satuan": 300000},
+            {"id": 7, "tanggal": "2026-11-14", "keterangan": "KOST", "vendor": "TUKANG DLL", "kategori": "Operasional Tukang & Pengawas", "nominal": 950000, "qty": 1, "satuan": "ls", "harga_satuan": 950000},
+            {"id": 8, "tanggal": "2026-11-16", "keterangan": "Kaso 1 ikat", "vendor": "SAPTO", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 170000, "qty": 1, "satuan": "ikat", "harga_satuan": 170000},
+            {"id": 9, "tanggal": "2026-11-16", "keterangan": "Papan 30", "vendor": "SAPTO", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 75000, "qty": 30, "satuan": "lbr", "harga_satuan": 2500},
+            {"id": 10, "tanggal": "2026-11-16", "keterangan": "Benang 2", "vendor": "SAPTO", "kategori": "Alat & Lain-lain", "nominal": 15000, "qty": 2, "satuan": "pcs", "harga_satuan": 7500},
+            {"id": 11, "tanggal": "2026-11-16", "keterangan": "Meteran roll", "vendor": "TUKANG DLL", "kategori": "Alat & Lain-lain", "nominal": 65000, "qty": 1, "satuan": "ls", "harga_satuan": 65000},
+            {"id": 12, "tanggal": "2026-11-16", "keterangan": "Bendrat 1kg", "vendor": "SAPTO", "kategori": "Besi & Bendrat", "nominal": 20000, "qty": 1, "satuan": "kg", "harga_satuan": 20000},
+            {"id": 13, "tanggal": "2026-11-16", "keterangan": "Paku payung 1/2kg", "vendor": "SAPTO", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 25000, "qty": 0.5, "satuan": "kg", "harga_satuan": 50000},
+            {"id": 14, "tanggal": "2026-11-16", "keterangan": "Batu belah 8,5m3", "vendor": "Red material", "kategori": "Semen, Pasir, Split & Batu", "nominal": 1650000, "qty": 8.5, "satuan": "m³", "harga_satuan": 194118},
+            {"id": 15, "tanggal": "2026-11-16", "keterangan": "Bambu 100btg", "vendor": "Kurniawan bambu", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 800000, "qty": 100, "satuan": "btg", "harga_satuan": 8000},
+            {"id": 16, "tanggal": "2026-11-17", "keterangan": "Gagang pacul", "vendor": "SAPTO", "kategori": "Alat & Lain-lain", "nominal": 25000, "qty": 1, "satuan": "ls", "harga_satuan": 25000},
+            {"id": 17, "tanggal": "2026-11-17", "keterangan": "Jerigen 25lt", "vendor": "SAPTO", "kategori": "Alat & Lain-lain", "nominal": 55000, "qty": 1, "satuan": "ls", "harga_satuan": 55000},
+            {"id": 18, "tanggal": "2026-11-17", "keterangan": "Linggis", "vendor": "SAPTO", "kategori": "Alat & Lain-lain", "nominal": 90000, "qty": 1, "satuan": "ls", "harga_satuan": 90000},
+            {"id": 19, "tanggal": "2026-11-17", "keterangan": "Besi D13 perwira 50btg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 6875000, "qty": 50, "satuan": "btg", "harga_satuan": 137500},
+            {"id": 20, "tanggal": "2026-11-17", "keterangan": "Bendrat 2 roll @20kg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 550000, "qty": 2, "satuan": "roll", "harga_satuan": 275000},
+            {"id": 21, "tanggal": "2026-11-17", "keterangan": "Casbon Minggu 1", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 1000000, "qty": 1, "satuan": "ls", "harga_satuan": 1000000},
+            {"id": 22, "tanggal": "2026-11-17", "keterangan": "BENSIN", "vendor": "BENSIN", "kategori": "Bensin, Tol & Hotel", "nominal": 250000, "qty": 1, "satuan": "ls", "harga_satuan": 250000},
+            {"id": 23, "tanggal": "2026-11-18", "keterangan": "Pasir muntilan 8m3", "vendor": "Novan pasir", "kategori": "Semen, Pasir, Split & Batu", "nominal": 2300000, "qty": 8, "satuan": "m³", "harga_satuan": 287500},
+            {"id": 24, "tanggal": "2026-11-18", "keterangan": "Kricak 8m3", "vendor": "Novan pasir", "kategori": "Semen, Pasir, Split & Batu", "nominal": 2500000, "qty": 8, "satuan": "m³", "harga_satuan": 312500},
+            {"id": 25, "tanggal": "2026-11-19", "keterangan": "30btg Besi 8 KZTY", "vendor": "TB bella", "kategori": "Besi & Bendrat", "nominal": 1425000, "qty": 30, "satuan": "btg", "harga_satuan": 47500},
+            {"id": 26, "tanggal": "2026-11-21", "keterangan": "20zak Semen Tiga Roda", "vendor": "SAPTO", "kategori": "Semen, Pasir, Split & Batu", "nominal": 1110000, "qty": 20, "satuan": "zak", "harga_satuan": 55500},
+            {"id": 27, "tanggal": "2026-11-21", "keterangan": "10 Papan cor", "vendor": "SAPTO", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 135000, "qty": 10, "satuan": "lbr", "harga_satuan": 13500},
+            {"id": 28, "tanggal": "2026-11-21", "keterangan": "Resibon Wilmer 1 box", "vendor": "SAPTO", "kategori": "Alat & Lain-lain", "nominal": 75000, "qty": 1, "satuan": "box", "harga_satuan": 75000},
+            {"id": 29, "tanggal": "2026-11-21", "keterangan": "BENSIN TOL 50rb", "vendor": "BENSIN", "kategori": "Bensin, Tol & Hotel", "nominal": 250000, "qty": 1, "satuan": "ls", "harga_satuan": 250000},
+            {"id": 30, "tanggal": "2026-11-21", "keterangan": "Es+Gorengan Tukang", "vendor": "TUKANG DLL", "kategori": "Operasional Tukang & Pengawas", "nominal": 25000, "qty": 1, "satuan": "ls", "harga_satuan": 25000},
+            {"id": 31, "tanggal": "2026-11-22", "keterangan": "Casbon Minggu 2", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 1000000, "qty": 1, "satuan": "ls", "harga_satuan": 1000000},
+            {"id": 32, "tanggal": "2026-11-23", "keterangan": "Ember 6", "vendor": "SAPTO", "kategori": "Alat & Lain-lain", "nominal": 45000, "qty": 6, "satuan": "pcs", "harga_satuan": 7500},
+            {"id": 33, "tanggal": "2026-11-23", "keterangan": "Benang tambang", "vendor": "SAPTO", "kategori": "Alat & Lain-lain", "nominal": 12000, "qty": 1, "satuan": "ls", "harga_satuan": 12000},
+            {"id": 34, "tanggal": "2026-11-23", "keterangan": "Besi D13 perwira 50btg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 6875000, "qty": 50, "satuan": "btg", "harga_satuan": 137500},
+            {"id": 35, "tanggal": "2026-11-23", "keterangan": "Besi 8 perwira 100btg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 5185000, "qty": 100, "satuan": "btg", "harga_satuan": 51850},
+            {"id": 36, "tanggal": "2026-11-26", "keterangan": "Minggu 2", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 4150000, "qty": 1, "satuan": "ls", "harga_satuan": 4150000},
+            {"id": 37, "tanggal": "2026-11-21", "keterangan": "BENSIN", "vendor": "BENSIN", "kategori": "Bensin, Tol & Hotel", "nominal": 200000, "qty": 1, "satuan": "ls", "harga_satuan": 200000},
+            {"id": 38, "tanggal": "2026-11-21", "keterangan": "Pengawas", "vendor": "PENGAWAS", "kategori": "Operasional Tukang & Pengawas", "nominal": 150000, "qty": 1, "satuan": "ls", "harga_satuan": 150000},
+            {"id": 39, "tanggal": "2026-11-30", "keterangan": "Triplek 12mm 10lbr", "vendor": "SIGIT RIKO", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 1150000, "qty": 10, "satuan": "lbr", "harga_satuan": 115000},
+            {"id": 40, "tanggal": "2026-11-30", "keterangan": "Kaso 20btg", "vendor": "SIGIT RIKO", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 380000, "qty": 20, "satuan": "btg", "harga_satuan": 19000},
+            {"id": 41, "tanggal": "2026-11-30", "keterangan": "Paku 3cm 2kg", "vendor": "SAPTO", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 40000, "qty": 2, "satuan": "kg", "harga_satuan": 20000},
+            {"id": 42, "tanggal": "2026-11-30", "keterangan": "Selang 15m", "vendor": "SAPTO", "kategori": "Alat & Lain-lain", "nominal": 60000, "qty": 15, "satuan": "m", "harga_satuan": 4000},
+            {"id": 43, "tanggal": "2026-12-01", "keterangan": "Casbon Minggu 3", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 1000000, "qty": 1, "satuan": "ls", "harga_satuan": 1000000},
+            {"id": 44, "tanggal": "2026-12-02", "keterangan": "20zak Semen Tiga Roda", "vendor": "SAPTO", "kategori": "Semen, Pasir, Split & Batu", "nominal": 1110000, "qty": 20, "satuan": "zak", "harga_satuan": 55500},
+            {"id": 45, "tanggal": "2026-12-03", "keterangan": "Pipa AW 4 Pth MSP", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 2234904, "qty": 8, "satuan": "btg", "harga_satuan": 279363},
+            {"id": 46, "tanggal": "2026-12-03", "keterangan": "Pipa AW 3 Pth MSP", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 2523900, "qty": 15, "satuan": "btg", "harga_satuan": 168260},
+            {"id": 47, "tanggal": "2026-12-03", "keterangan": "Lem asahi 4 kaleng", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 180000, "qty": 4, "satuan": "bh", "harga_satuan": 45000},
+            {"id": 48, "tanggal": "2026-12-03", "keterangan": "Knee 4 90° RCK AW", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 360000, "qty": 6, "satuan": "bh", "harga_satuan": 60000},
+            {"id": 49, "tanggal": "2026-12-03", "keterangan": "Knee 4 45° Lesso AW", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 780000, "qty": 12, "satuan": "bh", "harga_satuan": 65000},
+            {"id": 50, "tanggal": "2026-12-03", "keterangan": "Sock 4 Langgeng AW", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 124000, "qty": 4, "satuan": "bh", "harga_satuan": 31000},
+            {"id": 51, "tanggal": "2026-12-03", "keterangan": "Knee 3 90° MSP AW", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 448000, "qty": 16, "satuan": "bh", "harga_satuan": 28000},
+            {"id": 52, "tanggal": "2026-12-03", "keterangan": "Knee 3 45° RCK AW", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 480000, "qty": 12, "satuan": "bh", "harga_satuan": 40000},
+            {"id": 53, "tanggal": "2026-12-03", "keterangan": "Sock 3 Langgeng AW", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 105000, "qty": 7, "satuan": "bh", "harga_satuan": 15000},
+            {"id": 54, "tanggal": "2026-12-03", "keterangan": "Tee ye 45° 4 MSP D", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 180000, "qty": 4, "satuan": "bh", "harga_satuan": 45000},
+            {"id": 55, "tanggal": "2026-12-03", "keterangan": "Tee ye 90° 4 MSP D", "vendor": "ERWIN MASPION", "kategori": "Pemipaan & Sanitasi", "nominal": 129000, "qty": 3, "satuan": "bh", "harga_satuan": 43000},
+            {"id": 56, "tanggal": "2026-12-03", "keterangan": "Minggu 3", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 2155000, "qty": 1, "satuan": "ls", "harga_satuan": 2155000},
+            {"id": 57, "tanggal": "2026-12-07", "keterangan": "Kaso 50btg", "vendor": "SIGIT RIKO", "kategori": "Kayu, Bambu, Triplek & Paku", "nominal": 800000, "qty": 50, "satuan": "btg", "harga_satuan": 16000},
+            {"id": 58, "tanggal": "2026-12-08", "keterangan": "20zak Semen Tiga Roda", "vendor": "SAPTO", "kategori": "Semen, Pasir, Split & Batu", "nominal": 1110000, "qty": 20, "satuan": "zak", "harga_satuan": 55500},
+            {"id": 59, "tanggal": "2026-12-08", "keterangan": "Casbon Minggu 4", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 1000000, "qty": 1, "satuan": "ls", "harga_satuan": 1000000},
+            {"id": 60, "tanggal": "2026-12-10", "keterangan": "Pasir muntilan 8m3", "vendor": "Novan pasir", "kategori": "Semen, Pasir, Split & Batu", "nominal": 2300000, "qty": 8, "satuan": "m³", "harga_satuan": 287500},
+            {"id": 61, "tanggal": "2026-12-10", "keterangan": "Minggu 4", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 4025000, "qty": 1, "satuan": "ls", "harga_satuan": 4025000},
+            {"id": 62, "tanggal": "2026-12-14", "keterangan": "KOST", "vendor": "TUKANG DLL", "kategori": "Operasional Tukang & Pengawas", "nominal": 950000, "qty": 1, "satuan": "ls", "harga_satuan": 950000},
+            {"id": 63, "tanggal": "2026-12-14", "keterangan": "Tee ye 45° 3 RUCIKA D", "vendor": "CV REJO MAKMUR", "kategori": "Pemipaan & Sanitasi", "nominal": 357500, "qty": 13, "satuan": "bh", "harga_satuan": 27500},
+            {"id": 64, "tanggal": "2026-12-14", "keterangan": "Tee ye 90° 3 RUCIKA D", "vendor": "CV REJO MAKMUR", "kategori": "Pemipaan & Sanitasi", "nominal": 93000, "qty": 3, "satuan": "bh", "harga_satuan": 31000},
+            {"id": 65, "tanggal": "2026-12-14", "keterangan": "Ongkos gojek", "vendor": "GOJEK", "kategori": "Pemipaan & Sanitasi", "nominal": 35000, "qty": 1, "satuan": "ls", "harga_satuan": 35000},
+            {"id": 66, "tanggal": "2026-12-16", "keterangan": "Besi D13 perwira 100btg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 13600000, "qty": 100, "satuan": "btg", "harga_satuan": 136000},
+            {"id": 67, "tanggal": "2026-12-16", "keterangan": "Besi 8 perwira 50btg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 2590000, "qty": 50, "satuan": "btg", "harga_satuan": 51800},
+            {"id": 68, "tanggal": "2026-12-17", "keterangan": "Minggu 5", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 3225000, "qty": 1, "satuan": "ls", "harga_satuan": 3225000},
+            {"id": 69, "tanggal": "2026-12-18", "keterangan": "20zak Semen Tiga Roda", "vendor": "SAPTO", "kategori": "Semen, Pasir, Split & Batu", "nominal": 1110000, "qty": 20, "satuan": "zak", "harga_satuan": 55500},
+            {"id": 70, "tanggal": "2026-12-20", "keterangan": "BENSIN", "vendor": "BENSIN", "kategori": "Bensin, Tol & Hotel", "nominal": 150000, "qty": 1, "satuan": "ls", "harga_satuan": 150000},
+            {"id": 71, "tanggal": "2026-12-20", "keterangan": "1 DO HEBEL FOCON", "vendor": "IQBAL HEBEL", "kategori": "Hebel / Bata Ringan", "nominal": 8100000, "qty": 1, "satuan": "DO", "harga_satuan": 8100000},
+            {"id": 72, "tanggal": "2026-12-21", "keterangan": "Tee ye 90° 3 RUCIKA D", "vendor": "CV REJO MAKMUR", "kategori": "Pemipaan & Sanitasi", "nominal": 155000, "qty": 5, "satuan": "bh", "harga_satuan": 31000},
+            {"id": 73, "tanggal": "2026-12-21", "keterangan": "Tee ye 90° 4 RUCIKA D", "vendor": "CV REJO MAKMUR", "kategori": "Pemipaan & Sanitasi", "nominal": 280000, "qty": 5, "satuan": "bh", "harga_satuan": 56000},
+            {"id": 74, "tanggal": "2026-12-21", "keterangan": "Ongkos gojek", "vendor": "GOJEK", "kategori": "Pemipaan & Sanitasi", "nominal": 35000, "qty": 1, "satuan": "ls", "harga_satuan": 35000},
+            {"id": 75, "tanggal": "2026-12-22", "keterangan": "Besi D10 perwira 100btg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 8050000, "qty": 100, "satuan": "btg", "harga_satuan": 80500},
+            {"id": 76, "tanggal": "2026-12-22", "keterangan": "Besi 8 perwira 50btg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 2592500, "qty": 50, "satuan": "btg", "harga_satuan": 51850},
+            {"id": 77, "tanggal": "2026-12-22", "keterangan": "Besi 6 perwira 10btg", "vendor": "DEPO MATERIAL", "kategori": "Besi & Bendrat", "nominal": 280000, "qty": 10, "satuan": "btg", "harga_satuan": 28000},
+            {"id": 78, "tanggal": "2026-12-22", "keterangan": "Casbon Minggu 6", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 1000000, "qty": 1, "satuan": "ls", "harga_satuan": 1000000},
+            {"id": 79, "tanggal": "2026-12-24", "keterangan": "Minggu 6", "vendor": "TUKANG", "kategori": "Upah Tukang & Casbon", "nominal": 4025000, "qty": 1, "satuan": "ls", "harga_satuan": 4025000}
+        ];
+
+        const CHART_COLORS = [
+            '#0f172a', '#d97706', '#059669', '#0284c7', '#7c3aed',
+            '#db2777', '#0d9488', '#4f46e5', '#64748b', '#94a3b8'
+        ];
+
+        // State
+        let transactions = [];
+        let chartInstance = null;
+        let confirmCallback = null;
+
+        // Formatters
+        const formatRp = (val) => 'Rp' + Math.round(Number(val) || 0).toLocaleString('id-ID');
+        const formatQty = (val) => {
+            const n = Number(val);
+            if (!isFinite(n)) return '0';
+            return Number.isInteger(n) ? String(n) : String(n).replace('.', ',');
+        };
+
+        // Helper Cloud URL
+        function getScriptUrl() {
+            return (localStorage.getItem(URL_KEY) || '').trim();
+        }
+
+        function setCloudStatus(state) {
+            const badge = document.getElementById('cloud-status-badge');
+            const dot = document.getElementById('cloud-status-dot');
+            const text = document.getElementById('cloud-status-text');
+
+            if (state === 'syncing') {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                text.textContent = 'Menyinkronkan...';
+            } else if (state === 'connected') {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                text.textContent = 'Terhubung Cloud';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-700/80 text-slate-200 border border-slate-600';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                text.textContent = 'Mode Lokal / Offline';
+            }
+        }
+
+        function refreshCloudBadge() {
+            setCloudStatus(getScriptUrl() ? 'connected' : 'local');
+        }
+
+        // Toast
+        function showToast(msg, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('hidden', 'translate-y-2', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 2600);
+        }
+
+        // Modal Konfirmasi
+        function openConfirm(msg, callback) {
+            document.getElementById('confirm-msg').textContent = msg;
+            confirmCallback = callback;
+            document.getElementById('modal-confirm').classList.remove('hidden');
+        }
+        document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
+            confirmCallback = null;
+            document.getElementById('modal-confirm').classList.add('hidden');
+        });
+        document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+            if (typeof confirmCallback === 'function') confirmCallback();
+            confirmCallback = null;
+            document.getElementById('modal-confirm').classList.add('hidden');
+        });
+
+        // Normalisasi baris agar selalu punya qty, satuan, harga_satuan
+        function normalizeRow(r, fallbackId) {
+            const nominal = Number(r.nominal) || 0;
+            const qty = (r.qty !== undefined && r.qty !== null && r.qty !== '' && Number(r.qty) > 0) ? Number(r.qty) : 1;
+            const satuan = (r.satuan && String(r.satuan).trim()) ? String(r.satuan).trim() : 'ls';
+            const hargaSatuan = (r.harga_satuan !== undefined && r.harga_satuan !== null && r.harga_satuan !== '' && Number(r.harga_satuan) >= 0)
+                ? Number(r.harga_satuan)
+                : Math.round(nominal / qty);
+            return {
+                id: Number(r.id) || fallbackId,
+                tanggal: String(r.tanggal || ''),
+                keterangan: String(r.keterangan || ''),
+                vendor: String(r.vendor || ''),
+                kategori: String(r.kategori || 'Alat & Lain-lain'),
+                qty: qty,
+                satuan: satuan,
+                harga_satuan: hargaSatuan,
+                nominal: nominal
+            };
+        }
+
+        // Cloud Sync POST Helper
+        async function postToCloud(payload) {
+            const url = getScriptUrl();
+            if (!url) return false;
+            setCloudStatus('syncing');
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await res.json().catch(() => ({ status: 'ok' }));
+                setCloudStatus('connected');
+                if (result && result.status === 'error') {
+                    showToast(`Cloud error: ${result.message || 'Gagal sinkron'}`, '⚠️');
+                    return false;
+                }
+                return true;
+            } catch (err) {
+                console.error('Cloud POST error:', err);
+                setCloudStatus('connected');
+                showToast('Tersimpan lokal, tapi gagal kirim ke Cloud', '⚠️');
+                return false;
+            }
+        }
+
+        // Pull Data dari Cloud (GET)
+        async function pullFromCloud() {
+            const url = getScriptUrl();
+            if (!url) {
+                showToast('Isi URL Apps Script di Pengaturan Cloud dulu', '⚙️');
+                openCloudModal();
+                return;
+            }
+            setCloudStatus('syncing');
+            try {
+                const res = await fetch(url);
+                const json = await res.json();
+                if (json && json.status === 'ok' && Array.isArray(json.data)) {
+                    transactions = json.data.map((r, i) => normalizeRow(r, i + 1));
+                    saveLocalData();
+                    renderAll();
+                    setCloudStatus('connected');
+                    showToast(`Berhasil tarik ${transactions.length} baris dari Cloud!`, '☁️');
+                } else {
+                    setCloudStatus('connected');
+                    showToast('Format respons Cloud tidak sesuai', '⚠️');
+                }
+            } catch (err) {
+                console.error('Cloud GET error:', err);
+                setCloudStatus('connected');
+                showToast('Gagal menarik data dari Cloud', '⚠️');
+            }
+        }
+
+        // Sync Semua ke Cloud
+        async function syncAllToCloud() {
+            const url = getScriptUrl();
+            if (!url) {
+                showToast('Isi URL Apps Script di Pengaturan Cloud dulu', '⚙️');
+                openCloudModal();
+                return;
+            }
+            openConfirm(`Kirim & timpa Google Sheets dengan seluruh ${transactions.length} baris data lokal (termasuk Qty, Satuan, Harga Satuan)?`, async () => {
+                const ok = await postToCloud({ action: 'sync_all', rows: transactions });
+                if (ok) showToast(`Semua ${transactions.length} baris berhasil disinkronkan ke Cloud!`, '☁️');
+            });
+        }
+
+        // LocalStorage Load & Save
+        function loadLocalData() {
+            try {
+                const raw = localStorage.getItem(DATA_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        transactions = parsed.map((r, i) => normalizeRow(r, i + 1));
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.error('Error loading localStorage:', e);
+            }
+            transactions = INITIAL_DATA.map((r, i) => normalizeRow(r, i + 1));
+            saveLocalData();
+        }
+        function saveLocalData() {
+            try {
+                localStorage.setItem(DATA_KEY, JSON.stringify(transactions));
+            } catch (e) {
+                console.error('Error saving localStorage:', e);
+            }
+        }
+
+        // Modal Pengaturan Cloud
+        const modalCloud = document.getElementById('modal-cloud');
+        function openCloudModal() {
+            document.getElementById('input-script-url').value = getScriptUrl();
+            modalCloud.classList.remove('hidden');
+        }
+        document.getElementById('btn-open-cloud').addEventListener('click', openCloudModal);
+        document.getElementById('btn-close-cloud').addEventListener('click', () => modalCloud.classList.add('hidden'));
+        document.getElementById('btn-cancel-cloud').addEventListener('click', () => modalCloud.classList.add('hidden'));
+        document.getElementById('btn-save-cloud-url').addEventListener('click', () => {
+            const val = document.getElementById('input-script-url').value.trim();
+            if (val && !val.startsWith('https://')) {
+                showToast('URL harus diawali dengan https://', '⚠️');
+                return;
+            }
+            if (val) {
+                localStorage.setItem(URL_KEY, val);
+                showToast('URL Cloud berhasil disimpan!');
+            } else {
+                localStorage.removeItem(URL_KEY);
+                showToast('URL Cloud dikosongkan (Mode Lokal)');
+            }
+            refreshCloudBadge();
+            modalCloud.classList.add('hidden');
+        });
+        document.getElementById('btn-clear-cloud-url').addEventListener('click', () => {
+            localStorage.removeItem(URL_KEY);
+            document.getElementById('input-script-url').value = '';
+            refreshCloudBadge();
+            modalCloud.classList.add('hidden');
+            showToast('Koneksi Cloud diputus (Mode Lokal)', '🔌');
+        });
+
+        document.getElementById('btn-pull-cloud').addEventListener('click', pullFromCloud);
+        document.getElementById('btn-sync-all').addEventListener('click', syncAllToCloud);
+
+        // Kalkulasi Stok & Material Otomatis langsung dari qty + satuan + keterangan
+        function calculateMaterials() {
+            let d13 = 0, d10 = 0, b8Perwira = 0, b8Kzty = 0, b6 = 0;
+            let semen = 0, pasir = 0, kricak = 0, batu = 0, hebel = 0;
+            let bendratRoll = 0, bendratKg = 0;
+            let bambu = 0, triplek = 0, papan = 0, kasoBtg = 0, kasoIkat = 0, pakuKg = 0;
+            let pipaTotal = 0, pipaCount = 0;
+            let teeKneeCount = 0, teeKneeTotal = 0;
+
+            transactions.forEach(t => {
+                const k = (t.keterangan || '').toLowerCase();
+                const s = (t.satuan || '').toLowerCase();
+                const q = Number(t.qty) || 0;
+                const nom = Number(t.nominal) || 0;
+
+                if (k.includes('d13')) d13 += q;
+                if (k.includes('d10')) d10 += q;
+                if (k.includes('besi 8') && k.includes('kzty')) b8Kzty += q;
+                else if (k.includes('besi 8')) b8Perwira += q;
+                if (k.includes('besi 6')) b6 += q;
+
+                if (k.includes('semen')) semen += q;
+                if (k.includes('pasir')) pasir += q;
+                if (k.includes('kricak') || k.includes('split')) kricak += q;
+                if (k.includes('batu belah')) batu += q;
+                if (k.includes('hebel')) hebel += q;
+
+                if (k.includes('bendrat')) {
+                    if (s === 'roll') bendratRoll += q;
+                    else bendratKg += q;
+                }
+                if (k.includes('bambu')) bambu += q;
+                if (k.includes('triplek')) triplek += q;
+                if (k.includes('papan')) papan += q;
+                if (k.includes('kaso')) {
+                    if (s === 'ikat') kasoIkat += q;
+                    else kasoBtg += q;
+                }
+                if (k.includes('paku')) pakuKg += q;
+
+                if (k.includes('pipa aw')) {
+                    pipaTotal += nom;
+                    pipaCount += 1;
+                }
+                if (k.includes('tee ye') || k.includes('knee') || k.includes('sock')) {
+                    teeKneeCount += 1;
+                    teeKneeTotal += nom;
+                }
+            });
+
+            return {
+                d13, d10, b8Perwira, b8Kzty, b6,
+                semen, pasir, kricak, batu, hebel,
+                bendratRoll, bendratKg, bambu, triplek, papan,
+                kasoBtg, kasoIkat, pakuKg,
+                pipaTotal, pipaCount, teeKneeCount, teeKneeTotal
+            };
+        }
+
+        // Render Semua
+        function renderAll() {
+            const totalAll = transactions.reduce((s, t) => s + (Number(t.nominal) || 0), 0);
+            const totalTukang = transactions
+                .filter(t => t.kategori === 'Upah Tukang & Casbon' || (t.vendor || '').toUpperCase() === 'TUKANG')
+                .reduce((s, t) => s + (Number(t.nominal) || 0), 0);
+            const sisaBorongan = Math.max(0, BORONGAN_PLAFON - totalTukang);
+            const pctTukang = Math.min(100, (totalTukang / BORONGAN_PLAFON) * 100);
+
+            document.getElementById('kpi-total').textContent = formatRp(totalAll);
+            document.getElementById('kpi-tukang').textContent = formatRp(totalTukang);
+            document.getElementById('kpi-tukang-sub').textContent = `${pctTukang.toFixed(1)}% dari plafon Rp145.000.000`;
+            document.getElementById('kpi-sisa').textContent = formatRp(sisaBorongan);
+            document.getElementById('kpi-borongan-pct').textContent = `${pctTukang.toFixed(1)}%`;
+            document.getElementById('kpi-bar').style.width = `${pctTukang.toFixed(1)}%`;
+            document.getElementById('kpi-count').textContent = `${transactions.length} baris`;
+            document.getElementById('tab-count-badge').textContent = transactions.length;
+
+            populateSelects();
+            renderTable();
+            renderSummaryAndChart();
+            renderStok();
+        }
+
+        function populateSelects() {
+            const katFilter = document.getElementById('filter-kategori');
+            const venFilter = document.getElementById('filter-vendor');
+            const txKat = document.getElementById('tx-kategori');
+            const curKat = katFilter.value;
+            const curVen = venFilter.value;
+
+            const uniqueVendors = [...new Set(transactions.map(t => t.vendor).filter(Boolean))].sort();
+            katFilter.innerHTML = `<option value="">Semua Kategori</option>` +
+                KATEGORI_LIST.map(k => `<option value="${k}" ${k === curKat ? 'selected' : ''}>${k}</option>`).join('');
+            venFilter.innerHTML = `<option value="">Semua Vendor</option>` +
+                uniqueVendors.map(v => `<option value="${v}" ${v === curVen ? 'selected' : ''}>${v}</option>`).join('');
+            if (txKat.options.length === 0) {
+                txKat.innerHTML = KATEGORI_LIST.map(k => `<option value="${k}">${k}</option>`).join('');
+            }
+        }
+
+        // Render Tabel Riwayat Transaksi
+        function renderTable() {
+            const q = document.getElementById('filter-search').value.toLowerCase();
+            const fKat = document.getElementById('filter-kategori').value;
+            const fVen = document.getElementById('filter-vendor').value;
+
+            const filtered = transactions.filter(t => {
+                const matchQ = !q ||
+                    (t.keterangan || '').toLowerCase().includes(q) ||
+                    (t.vendor || '').toLowerCase().includes(q) ||
+                    (t.kategori || '').toLowerCase().includes(q) ||
+                    (t.satuan || '').toLowerCase().includes(q);
+                const matchKat = !fKat || t.kategori === fKat;
+                const matchVen = !fVen || t.vendor === fVen;
+                return matchQ && matchKat && matchVen;
+            });
+
+            const tbody = document.getElementById('tbody-tx');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400">Tidak ada transaksi yang cocok dengan filter.</td></tr>`;
+                document.getElementById('tfoot-sum').textContent = 'Rp0';
+                document.getElementById('filter-info').textContent = 'Menampilkan 0 baris';
+                return;
+            }
+
+            let sum = 0;
+            tbody.innerHTML = filtered.map((t, idx) => {
+                sum += Number(t.nominal) || 0;
+                const isTukang = t.kategori === 'Upah Tukang & Casbon';
+                return `
+                    <tr class="hover:bg-slate-50 transition ${isTukang ? 'bg-amber-50/40' : ''}">
+                        <td class="px-3 py-2.5 text-center text-xs text-slate-400 font-medium">${idx + 1}</td>
+                        <td class="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">${t.tanggal}</td>
+                        <td class="px-3 py-2.5 font-medium text-slate-900">${t.keterangan}</td>
+                        <td class="px-3 py-2.5 text-xs font-semibold ${isTukang ? 'text-amber-700' : 'text-slate-600'}">${t.vendor}</td>
+                        <td class="px-3 py-2.5"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium ${isTukang ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}">${t.kategori}</span></td>
+                        <td class="px-3 py-2.5 text-right font-semibold text-slate-800 whitespace-nowrap">${formatQty(t.qty)}</td>
+                        <td class="px-3 py-2.5 text-center"><span class="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600">${t.satuan}</span></td>
+                        <td class="px-3 py-2.5 text-right text-xs text-slate-600 whitespace-nowrap">${formatRp(t.harga_satuan)}</td>
+                        <td class="px-3 py-2.5 text-right font-bold text-slate-900 whitespace-nowrap">${formatRp(t.nominal)}</td>
+                        <td class="px-3 py-2.5 text-center whitespace-nowrap">
+                            <button onclick="openEditModal(${t.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition" title="Edit">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            </button>
+                            <button onclick="deleteTx(${t.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Hapus">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('tfoot-sum').textContent = formatRp(sum);
+            document.getElementById('filter-info').textContent = `Menampilkan ${filtered.length} dari ${transactions.length} baris`;
+        }
+
+        // Render Grafik & Rincian per Kategori
+        function renderSummaryAndChart() {
+            const katMap = {};
+            transactions.forEach(t => {
+                const nom = Number(t.nominal) || 0;
+                const k = t.kategori || 'Alat & Lain-lain';
+                if (!katMap[k]) katMap[k] = { count: 0, total: 0 };
+                katMap[k].count += 1;
+                katMap[k].total += nom;
+            });
+
+            const katEntries = Object.entries(katMap).sort((a, b) => b[1].total - a[1].total);
+            const totalAll = katEntries.reduce((s, e) => s + e[1].total, 0) || 1;
+
+            document.getElementById('tbody-kategori').innerHTML = katEntries.map(([k, info]) => {
+                const pct = ((info.total / totalAll) * 100).toFixed(1);
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-3.5 py-2.5 font-medium text-slate-800">${k}</td>
+                        <td class="px-2 py-2.5 text-center text-xs text-slate-500">${info.count}</td>
+                        <td class="px-3 py-2.5 text-right font-bold text-slate-900 whitespace-nowrap">${formatRp(info.total)}</td>
+                        <td class="px-3 py-2.5 text-right text-xs font-semibold text-emerald-700">${pct}%</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const labels = katEntries.map(e => e[0]);
+            const values = katEntries.map(e => e[1].total);
+
+            const ctx = document.getElementById('chart-kategori').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Total (Rp)',
+                        data: values,
+                        backgroundColor: CHART_COLORS.slice(0, labels.length),
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (c) => ` ${formatRp(c.raw)} (${((c.raw / totalAll) * 100).toFixed(1)}%)`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { callback: (v) => 'Rp' + (v / 1000000).toFixed(0) + 'jt', font: { size: 10 } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        y: {
+                            ticks: { font: { size: 11 } },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Render Stok & Material
+        function renderStok() {
+            const m = calculateMaterials();
+            const cards = [
+                { label: 'Besi D13 Perwira', val: formatQty(m.d13), unit: 'btg', desc: 'Kolom & pondasi utama', bg: 'bg-slate-50 border-slate-200' },
+                { label: 'Besi D10 Perwira', val: formatQty(m.d10), unit: 'btg', desc: 'Balok & dak lantai', bg: 'bg-slate-50 border-slate-200' },
+                { label: 'Besi 8 Perwira', val: formatQty(m.b8Perwira), unit: 'btg', desc: 'Begel & struktur', bg: 'bg-slate-50 border-slate-200' },
+                { label: 'Besi 8 KZTY', val: formatQty(m.b8Kzty), unit: 'btg', desc: 'TB bella', bg: 'bg-slate-50 border-slate-200' },
+                { label: 'Besi 6 Perwira', val: formatQty(m.b6), unit: 'btg', desc: 'Sengkang / tambahan', bg: 'bg-slate-50 border-slate-200' },
+                { label: 'Semen Tiga Roda', val: formatQty(m.semen), unit: 'zak', desc: '4x pengiriman @20 zak', bg: 'bg-emerald-50/60 border-emerald-200' },
+                { label: 'Pasir Muntilan', val: formatQty(m.pasir), unit: 'm³', desc: 'Novan pasir', bg: 'bg-emerald-50/60 border-emerald-200' },
+                { label: 'Kricak / Split', val: formatQty(m.kricak), unit: 'm³', desc: 'Cor struktur', bg: 'bg-emerald-50/60 border-emerald-200' },
+                { label: 'Batu Belah', val: formatQty(m.batu), unit: 'm³', desc: 'Pondasi batu kali', bg: 'bg-emerald-50/60 border-emerald-200' },
+                { label: 'Hebel Focon', val: formatQty(m.hebel), unit: 'DO', desc: 'Pasangan dinding', bg: 'bg-sky-50/60 border-sky-200' },
+                { label: 'Bendrat', val: `${formatQty(m.bendratRoll)} roll + ${formatQty(m.bendratKg)} kg`, unit: '', desc: 'Ikat besi tulangan', bg: 'bg-amber-50/60 border-amber-200' },
+                { label: 'Bambu', val: formatQty(m.bambu), unit: 'btg', desc: 'Perancah & penyangga', bg: 'bg-amber-50/60 border-amber-200' },
+                { label: 'Triplek 12mm', val: formatQty(m.triplek), unit: 'lbr', desc: 'Bekisting cor', bg: 'bg-amber-50/60 border-amber-200' },
+                { label: 'Papan', val: formatQty(m.papan), unit: 'lbr', desc: 'Papan & papan cor', bg: 'bg-amber-50/60 border-amber-200' },
+                { label: 'Kaso', val: `${formatQty(m.kasoBtg)} btg + ${formatQty(m.kasoIkat)} ikat`, unit: '', desc: 'Kayu bekisting', bg: 'bg-amber-50/60 border-amber-200' },
+                { label: 'Paku', val: formatQty(m.pakuKg), unit: 'kg', desc: 'Paku 5, 7, 3cm & payung', bg: 'bg-amber-50/60 border-amber-200' },
+                { label: 'Pipa AW 4" & 3"', val: formatRp(m.pipaTotal), unit: `${m.pipaCount} item`, desc: 'Pipa AW Pth MSP', bg: 'bg-sky-50/60 border-sky-200' },
+                { label: 'Tee Ye / Knee / Sock', val: formatRp(m.teeKneeTotal), unit: `${m.teeKneeCount} item`, desc: 'Fitting sanitasi & pipa', bg: 'bg-sky-50/60 border-sky-200' }
+            ];
+
+            document.getElementById('grid-stok').innerHTML = cards.map(c => `
+                <div class="rounded-2xl border ${c.bg} p-4 flex flex-col justify-between">
+                    <span class="text-xs font-semibold text-slate-500">${c.label}</span>
+                    <div class="mt-2 flex items-baseline gap-1.5 flex-wrap">
+                        <span class="text-xl font-extrabold text-slate-900">${c.val}</span>
+                        ${c.unit ? `<span class="text-xs font-semibold text-slate-500">${c.unit}</span>` : ''}
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1.5">${c.desc}</p>
+                </div>
+            `).join('');
+        }
+
+        // Tabs
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.className = 'tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 transition';
+                });
+                btn.className = 'tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-white shadow-sm transition';
+                const target = btn.dataset.tab;
+                document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+                document.getElementById(`panel-${target}`).classList.remove('hidden');
+                if (target === 'grafik' && chartInstance) chartInstance.resize();
+            });
+        });
+
+        // Auto-hitung Qty <-> Harga Satuan <-> Nominal di Form Modal
+        const inputQty = document.getElementById('tx-qty');
+        const inputHarga = document.getElementById('tx-harga-satuan');
+        const inputNominal = document.getElementById('tx-nominal');
+
+        inputQty.addEventListener('input', () => {
+            const qty = parseFloat(inputQty.value);
+            const nom = parseFloat(inputNominal.value);
+            if (isFinite(qty) && qty > 0 && isFinite(nom) && nom >= 0) {
+                inputHarga.value = Math.round(nom / qty);
+            }
+        });
+        inputNominal.addEventListener('input', () => {
+            const qty = parseFloat(inputQty.value);
+            const nom = parseFloat(inputNominal.value);
+            if (isFinite(qty) && qty > 0 && isFinite(nom) && nom >= 0) {
+                inputHarga.value = Math.round(nom / qty);
+            }
+        });
+        inputHarga.addEventListener('input', () => {
+            const qty = parseFloat(inputQty.value);
+            const harga = parseFloat(inputHarga.value);
+            if (isFinite(qty) && qty > 0 && isFinite(harga) && harga >= 0) {
+                inputNominal.value = Math.round(qty * harga);
+            }
+        });
+
+        // Form Tambah / Edit
+        const modalForm = document.getElementById('modal-form');
+        document.getElementById('btn-open-add').addEventListener('click', () => {
+            document.getElementById('modal-form-title').textContent = 'Tambah Transaksi Baru';
+            document.getElementById('tx-id').value = '';
+            document.getElementById('tx-tanggal').value = new Date().toISOString().slice(0, 10);
+            document.getElementById('tx-vendor').value = '';
+            document.getElementById('tx-keterangan').value = '';
+            document.getElementById('tx-kategori').value = KATEGORI_LIST[0];
+            document.getElementById('tx-qty').value = '1';
+            document.getElementById('tx-satuan').value = 'ls';
+            document.getElementById('tx-harga-satuan').value = '';
+            document.getElementById('tx-nominal').value = '';
+            modalForm.classList.remove('hidden');
+        });
+
+        window.openEditModal = (id) => {
+            const tx = transactions.find(t => Number(t.id) === Number(id));
+            if (!tx) return;
+            document.getElementById('modal-form-title').textContent = 'Edit Transaksi';
+            document.getElementById('tx-id').value = tx.id;
+            document.getElementById('tx-tanggal').value = tx.tanggal;
+            document.getElementById('tx-vendor').value = tx.vendor;
+            document.getElementById('tx-keterangan').value = tx.keterangan;
+            document.getElementById('tx-kategori').value = tx.kategori;
+            document.getElementById('tx-qty').value = tx.qty;
+            document.getElementById('tx-satuan').value = tx.satuan;
+            document.getElementById('tx-harga-satuan').value = tx.harga_satuan;
+            document.getElementById('tx-nominal').value = tx.nominal;
+            modalForm.classList.remove('hidden');
+        };
+        document.getElementById('btn-close-form').addEventListener('click', () => modalForm.classList.add('hidden'));
+        document.getElementById('btn-cancel-form').addEventListener('click', () => modalForm.classList.add('hidden'));
+
+        document.getElementById('form-tx').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const idVal = document.getElementById('tx-id').value;
+            const qty = parseFloat(document.getElementById('tx-qty').value) || 1;
+            const nominal = Number(document.getElementById('tx-nominal').value) || 0;
+            const hargaSatuan = Number(document.getElementById('tx-harga-satuan').value) || Math.round(nominal / qty);
+
+            const payload = {
+                tanggal: document.getElementById('tx-tanggal').value,
+                vendor: document.getElementById('tx-vendor').value.trim(),
+                keterangan: document.getElementById('tx-keterangan').value.trim(),
+                kategori: document.getElementById('tx-kategori').value,
+                qty: qty,
+                satuan: document.getElementById('tx-satuan').value.trim() || 'ls',
+                harga_satuan: hargaSatuan,
+                nominal: nominal
+            };
+
+            let actionType = 'add';
+            let savedRow = null;
+
+            if (idVal) {
+                const idx = transactions.findIndex(t => String(t.id) === String(idVal));
+                if (idx > -1) {
+                    transactions[idx] = { ...transactions[idx], ...payload };
+                    savedRow = transactions[idx];
+                }
+                actionType = 'update';
+                showToast('Transaksi diperbarui');
+            } else {
+                const nextId = transactions.reduce((max, t) => Math.max(max, Number(t.id) || 0), 0) + 1;
+                savedRow = { id: nextId, ...payload };
+                transactions.push(savedRow);
+                actionType = 'add';
+                showToast('Transaksi ditambahkan');
+            }
+
+            saveLocalData();
+            renderAll();
+            modalForm.classList.add('hidden');
+
+            if (getScriptUrl() && savedRow) {
+                await postToCloud({ action: actionType, row: savedRow });
+            }
+        });
+
+        window.deleteTx = (id) => {
+            const tx = transactions.find(t => Number(t.id) === Number(id));
+            openConfirm(`Hapus transaksi "${tx ? tx.keterangan : ''}" (${tx ? formatRp(tx.nominal) : ''})?`, async () => {
+                transactions = transactions.filter(t => Number(t.id) !== Number(id));
+                saveLocalData();
+                renderAll();
+                showToast('Transaksi dihapus', '🗑️');
+                if (getScriptUrl()) {
+                    await postToCloud({ action: 'delete', id: id });
+                }
+            });
+        };
+
+        // Filters
+        ['filter-search', 'filter-kategori', 'filter-vendor'].forEach(id => {
+            document.getElementById(id).addEventListener('input', renderTable);
+            document.getElementById(id).addEventListener('change', renderTable);
+        });
+
+        // Export Excel (.xlsx) 2 Sheet: TRANSAKSI & RINGKASAN_STOK
+        document.getElementById('btn-export-excel').addEventListener('click', () => {
+            try {
+                const txRows = transactions.map((t, i) => ({
+                    No: i + 1,
+                    ID: t.id,
+                    Tanggal: t.tanggal,
+                    Keterangan: t.keterangan,
+                    Vendor: t.vendor,
+                    Kategori: t.kategori,
+                    Qty: Number(t.qty) || 1,
+                    Satuan: t.satuan || 'ls',
+                    Harga_Satuan: Number(t.harga_satuan) || 0,
+                    Nominal_Rp: Number(t.nominal) || 0
+                }));
+
+                const m = calculateMaterials();
+                const totalAll = transactions.reduce((s, t) => s + (Number(t.nominal) || 0), 0);
+                const totalTukang = transactions
+                    .filter(t => t.kategori === 'Upah Tukang & Casbon' || (t.vendor || '').toUpperCase() === 'TUKANG')
+                    .reduce((s, t) => s + (Number(t.nominal) || 0), 0);
+
+                const stokRows = [
+                    { Keterangan: 'Total Pengeluaran Proyek (Rp)', Jumlah: totalAll, Satuan: 'Rp' },
+                    { Keterangan: 'Total Upah Tukang (Rp)', Jumlah: totalTukang, Satuan: 'Rp' },
+                    { Keterangan: 'Sisa Borongan Tukang dari Rp145.000.000 (Rp)', Jumlah: Math.max(0, BORONGAN_PLAFON - totalTukang), Satuan: 'Rp' },
+                    { Keterangan: 'Jumlah Transaksi (Baris)', Jumlah: transactions.length, Satuan: 'baris' },
+                    { Keterangan: '', Jumlah: '', Satuan: '' },
+                    { Keterangan: 'Besi D13 Perwira', Jumlah: m.d13, Satuan: 'btg' },
+                    { Keterangan: 'Besi D10 Perwira', Jumlah: m.d10, Satuan: 'btg' },
+                    { Keterangan: 'Besi 8 Perwira', Jumlah: m.b8Perwira, Satuan: 'btg' },
+                    { Keterangan: 'Besi 8 KZTY', Jumlah: m.b8Kzty, Satuan: 'btg' },
+                    { Keterangan: 'Besi 6 Perwira', Jumlah: m.b6, Satuan: 'btg' },
+                    { Keterangan: 'Semen Tiga Roda', Jumlah: m.semen, Satuan: 'zak' },
+                    { Keterangan: 'Pasir Muntilan', Jumlah: m.pasir, Satuan: 'm³' },
+                    { Keterangan: 'Kricak / Split', Jumlah: m.kricak, Satuan: 'm³' },
+                    { Keterangan: 'Batu Belah', Jumlah: m.batu, Satuan: 'm³' },
+                    { Keterangan: 'Hebel Focon', Jumlah: m.hebel, Satuan: 'DO' },
+                    { Keterangan: 'Bendrat (Roll)', Jumlah: m.bendratRoll, Satuan: 'roll' },
+                    { Keterangan: 'Bendrat (Eceran)', Jumlah: m.bendratKg, Satuan: 'kg' },
+                    { Keterangan: 'Bambu', Jumlah: m.bambu, Satuan: 'btg' },
+                    { Keterangan: 'Triplek 12mm', Jumlah: m.triplek, Satuan: 'lbr' },
+                    { Keterangan: 'Papan', Jumlah: m.papan, Satuan: 'lbr' },
+                    { Keterangan: 'Kaso (Batang)', Jumlah: m.kasoBtg, Satuan: 'btg' },
+                    { Keterangan: 'Kaso (Ikat)', Jumlah: m.kasoIkat, Satuan: 'ikat' },
+                    { Keterangan: 'Paku', Jumlah: m.pakuKg, Satuan: 'kg' },
+                    { Keterangan: 'Total Pipa AW 4" & 3" (Rp)', Jumlah: m.pipaTotal, Satuan: 'Rp' },
+                    { Keterangan: 'Total Tee Ye / Knee / Sock (Rp)', Jumlah: m.teeKneeTotal, Satuan: 'Rp' }
+                ];
+
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(txRows), 'TRANSAKSI');
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stokRows), 'RINGKASAN_STOK');
+                const today = new Date().toISOString().slice(0, 10);
+                XLSX.writeFile(wb, `KOST_TRACKER_CLOUD_${today}.xlsx`);
+                showToast('Excel (.xlsx) 2 sheet berhasil diunduh!', '📊');
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal export Excel', '⚠️');
+            }
+        });
+
+        // Init
+        window.onload = function() {
+            loadLocalData();
+            refreshCloudBadge();
+            renderAll();
+        };
+    </script>
+</body>
+</html>
